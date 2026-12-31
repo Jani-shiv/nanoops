@@ -1,3 +1,5 @@
+![NanoOps — The Daily Build](assets/banner.png)
+
 # NanoOps 🩺
 
 **Offline DevOps doctor in one small Docker image.** Explain errors, check your
