@@ -1,0 +1,6 @@
+FROM ubuntu:latest
+ENV API_KEY=supersecret123
+RUN apt-get update && apt-get install -y curl gcc
+RUN curl https://example.com/install.sh | sh
+COPY . .
+CMD ["./app"]
