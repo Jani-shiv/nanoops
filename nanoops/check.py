@@ -10,12 +10,42 @@ class Issue:
     message: str
     fix: str
 
+def _image_pinned(img: str) -> bool:
+    """True when img carries a non-latest tag or a digest.
+
+    A colon before the last slash is a registry port
+    (localhost:5000/myapp), not a tag.
+    """
+    if "@" in img:
+        return True
+    last = img.rsplit("/", 1)[-1]
+    if ":" not in last:
+        return False
+    return last.rsplit(":", 1)[-1].lower() != "latest"
+
+
+def _from_image(line: str) -> str:
+    """Image from a FROM line, skipping flags like --platform=linux/amd64."""
+    parts = line.split()[1:]
+    while parts and parts[0].startswith("--"):
+        flag = parts.pop(0)
+        if "=" not in flag and parts:
+            parts.pop(0)  # flag value, e.g. --platform linux/amd64
+    return parts[0] if parts else ""
+
+
 def check_dockerfile(text: str, name="Dockerfile") -> list[Issue]:
     issues, lines = [], text.splitlines()
     froms = [l for l in lines if re.match(r"\s*FROM\s+", l, re.I)]
+    stages = set()
     for l in froms:
-        img = l.split()[1] if len(l.split()) > 1 else ""
-        if img.lower().endswith(":latest") or (":" not in img and "@" not in img and img.lower() != "scratch"):
+        m = re.search(r"\sAS\s+(\S+)\s*$", l, re.I)
+        if m:
+            stages.add(m.group(1).lower())
+    for l in froms:
+        img = _from_image(l)
+        if img and img.lower() != "scratch" and img.lower() not in stages \
+                and not _image_pinned(img):
             issues.append(Issue("medium", name, f"Unpinned base image '{img}' — builds can change overnight.", "Pin a version tag (or digest), e.g. python:3.12-slim."))
         if any(b in img.lower() for b in ("ubuntu", "debian")) and "slim" not in img.lower():
             issues.append(Issue("low", name, f"Full base '{img}' makes a big image.", "Use a slim/alpine variant or multi-stage build."))
@@ -49,7 +79,7 @@ def check_compose(text: str, name="docker-compose.yml") -> list[Issue]:
         issues.append(Issue("medium", name, "network_mode: host — no network isolation.", "Use a bridge network and publish only needed ports."))
     for m in re.finditer(r"image:\s*(\S+)", text):
         img = m.group(1).strip("\"'")
-        if img.endswith(":latest") or (":" not in img and "@" not in img):
+        if not _image_pinned(img):
             issues.append(Issue("medium", name, f"Unpinned image '{img}'.", "Pin a version tag."))
     if re.search(r"(PASSWORD|SECRET|TOKEN|API_KEY)\s*[:=]\s*[\"']?(?!\$\{)[A-Za-z0-9_\-]{4,}", text):
         issues.append(Issue("high", name, "Plaintext secret in compose file.", "Use ${VAR} from .env (git-ignored) or Docker secrets."))
