@@ -34,6 +34,19 @@ class TestCheck(unittest.TestCase):
     def test_good_dockerfile(self):
         good = "FROM python:3.12-slim\nRUN adduser -D app\nUSER app\nHEALTHCHECK CMD true\nCOPY app.py .\n"
         self.assertEqual([i for i in check_dockerfile(good) if i.severity == "high"], [])
+    def test_from_platform_flag_and_registry_port(self):
+        # --platform is a flag, not the image; localhost:5000 is a
+        # registry port, so the untagged image is still unpinned.
+        df = ("FROM --platform=linux/amd64 python:3.12-slim AS build\n"
+              "FROM localhost:5000/myapp\nUSER app\nHEALTHCHECK CMD true\n")
+        msgs = [i.message for i in check_dockerfile(df)]
+        self.assertTrue(any("localhost:5000/myapp" in m for m in msgs))
+        self.assertFalse(any("--platform" in m for m in msgs))
+    def test_stage_reference_not_unpinned(self):
+        df = ("FROM python:3.12-slim AS build\nFROM build\n"
+              "USER app\nHEALTHCHECK CMD true\n")
+        msgs = " ".join(i.message for i in check_dockerfile(df))
+        self.assertNotIn("Unpinned", msgs)
     def test_bad_compose(self):
         issues = check_compose("services:\n  web:\n    image: nginx\n    privileged: true\n    environment:\n      DB_PASSWORD: hunter2\n")
         msgs = " ".join(i.message for i in issues)
