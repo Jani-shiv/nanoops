@@ -77,6 +77,10 @@ def check_compose(text: str, name="docker-compose.yml") -> list[Issue]:
         issues.append(Issue("high", name, "Docker socket mounted — full control of host Docker.", "Avoid; if required, use a read-only socket proxy."))
     if re.search(r"network_mode:\s*[\"']?host", text):
         issues.append(Issue("medium", name, "network_mode: host — no network isolation.", "Use a bridge network and publish only needed ports."))
+    if re.search(r"^\s*pid:\s*[\"']?host\b", text, re.M):
+        issues.append(Issue("high", name, "pid: host — container sees/signals every host process.", "Remove it; share a PID namespace only with a sidecar that truly needs it."))
+    if re.search(r"^\s*ipc:\s*[\"']?host\b", text, re.M):
+        issues.append(Issue("medium", name, "ipc: host — shared memory with the host, no IPC isolation.", "Remove it; use ipc: shareable/private between services instead."))
     for m in re.finditer(r"image:\s*(\S+)", text):
         img = m.group(1).strip("\"'")
         if not _image_pinned(img):
