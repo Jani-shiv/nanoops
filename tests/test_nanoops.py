@@ -52,5 +52,13 @@ class TestCheck(unittest.TestCase):
         msgs = " ".join(i.message for i in issues)
         for s in ("privileged", "secret", "Unpinned"): self.assertIn(s, msgs)
 
+    def test_compose_pid_ipc_host(self):
+        issues = check_compose("services:\n  web:\n    image: nginx:1.27\n    pid: host\n    ipc: \"host\"\n    restart: unless-stopped\n")
+        msgs = " ".join(i.message for i in issues)
+        self.assertIn("pid: host", msgs)
+        self.assertIn("ipc: host", msgs)
+        clean = check_compose("services:\n  web:\n    image: nginx:1.27\n    restart: unless-stopped\n")
+        self.assertNotIn("pid: host", " ".join(i.message for i in clean))
+
 if __name__ == "__main__":
     unittest.main()
